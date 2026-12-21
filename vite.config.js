@@ -6,4 +6,8 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
     base: './',
     plugins: [react()],
+    server: {
+        // Allow the CodeSandbox preview hostnames (Vite blocks unknown hosts by default).
+        allowedHosts: ['.csb.app'],
+    },
 })
