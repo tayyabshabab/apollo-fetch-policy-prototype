@@ -1,15 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import { graphqlMiddleware } from './server/graphqlServer.js'
 
-// Serves the fake GraphQL backend at POST /graphql from the dev server.
-const fakeGraphqlServer = {
-    name: 'fake-graphql-server',
-    configureServer(server) {
-        server.middlewares.use(graphqlMiddleware())
-    },
-}
-
+// The fake GraphQL server runs in the browser (see src/backend), so no server plugin is needed.
+// `base: './'` lets the build work from any sub-path or static host.
 export default defineConfig({
-    plugins: [react(), fakeGraphqlServer],
+    base: './',
+    plugins: [react()],
 })

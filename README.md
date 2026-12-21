@@ -1,26 +1,17 @@
 # Apollo fetch policy prototype
 
-A small React + Apollo Client 3.14 app that shows when Apollo goes to the network and when
-it serves from the cache, for different fetch policies and "refresh on entry" strategies.
-
-Why it exists and what it found: see [ABOUT.md](ABOUT.md).
+A small React + Apollo Client 4 app that shows when Apollo goes to the network and when it
+serves data from its cache, across micro-frontends that each have their own Apollo cache.
 
 The example is a tiny online shop:
 
-- The **shop** app shows product prices in several boxes on one page.
-- An **admin** app, embedded in the shop like a micro-frontend, changes prices. It has
-  **its own Apollo client and cache**.
+- The **shop** app (the host) shows one product price in several boxes on one page.
+- An **admin** app, embedded in the shop like a micro-frontend, changes the price. It has
+  **its own Apollo client and cache**, so the shop's cache is not told about the change.
 
-The question it answers: after a price changes in the admin app, does the shop page show
-the new price when you go back to it, and how many requests does that cost?
-
-The backend is a fake GraphQL server served by the Vite dev server at `POST /graphql`
-(`server/graphqlServer.js`, 500 ms delay). Every request that gets past the Apollo cache is
-a real HTTP request: it shows up in the browser DevTools **Network** tab (filter by
-`graphql`; `?client=shop` or `?client=admin` tells the two clients apart) and in the in-app
-**Network requests** panel. Cache hits appear in neither.
-
-The fake server only exists in dev mode (`npm run dev`), not in `npm run build` output.
+The question: after the price changes in the admin app, does the shop show the new price
+when you go back to it, and how many requests does that cost? The app compares five
+strategies for the shop's `useQuery` calls.
 
 ## Run
 
@@ -29,56 +20,63 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (default http://localhost:5173).
+Then open the URL Vite prints. Also works as-is in CodeSandbox or StackBlitz (import the
+repository), or as a static site (`npm run build`, then serve `dist/`).
 
-## What is on screen
+## How it works
 
-- **Shop page:** three boxes (product list, deals banner, shopping cart) that read the same
-  product prices and mount together, plus a "recently viewed" box that mounts later on
-  demand. Uses the shop's Apollo client.
-- **Admin page:** raises a product's price. By default this goes through the **admin app's
-  own Apollo client**. Switch "Price changes go through" to the shop client to see what a
-  single shared cache does.
-- **Network requests** and **Cache contents** panels on the right.
-
-Settings:
-
-- **Strategy:** what the shop boxes pass to `useQuery`. Changing it resets the caches and
-  the log.
-- **Keep shop page mounted when hidden:** instead of unmounting the shop page when you leave
-  it, it is only hidden (like keep-alive tabs).
-- **Currency:** changes the query variables while you stay on the shop page.
+- **Fake server in the browser.** [Mock Service Worker](https://mswjs.io) answers
+  `POST /graphql` with a 500 ms delay, so every request that gets past the Apollo cache is a
+  real HTTP request. You can see it in the DevTools Network tab (filter `graphql`;
+  `?client=shop` or `?client=admin` tells the two clients apart). The data lives in browser
+  memory, so every viewer has their own copy and a reload resets it.
+- **Two separate apps.** `src/shop` is the host. `src/admin-mfe` is the micro-frontend: its
+  own React root, its own `ApolloProvider` and client, and no imports from the shop. The host
+  mounts it into a DOM element with `mount(element)`. With "One shared cache" the host
+  passes its own client in, so both apps share one cache.
+- **Instrumentation.** `src/devtools` records every request and every read, so each box can
+  show where its data came from: the cache, its own request, or a request another box sent
+  (Apollo merges identical requests that are in flight at the same time).
+- **Settings in the URL.** For example `?strategy=evict-on-entry&keepAlive=1`, so a link can
+  point at one exact case.
 
 ## Main scenario
 
-1. Open **Shop**. Note the request.
-2. Go to **Admin** and click **+1 EUR** on the coffee beans.
-3. Go back to **Shop**. Compare the coffee price and the request log.
-4. Click **Show recently viewed** to mount one more reader on the same page.
+1. On the **Shop page**, note the price and the requests.
+2. Open the **Admin page** and click **+1 EUR**.
+3. Go back to the **Shop page**. Is the price fresh? How many requests did it cost?
+4. Click **Show "Recently viewed"**, then hide and show it again.
 
-## Results (checked in the browser)
+## Results (Apollo Client 4.3, checked in the browser)
 
-| Strategy | Back on the shop after a price change | Requests on return | "Recently viewed" mounted later |
+| Strategy | Back on the shop after a price change | Requests on return | Each later mount of "Recently viewed" |
 |---|---|---|---|
-| `cache-first` (default) | **Old** price | 0 | 0 |
-| `cache-and-network` | Old price first, then the new one "plops in" | 1 | +1 |
-| `network-only` + `nextFetchPolicy: 'cache-first'` | Loading, then the new price | 1 | +1 |
-| Refresh on entry, per-visit flag | First box loading; the others briefly show the **old** price, then all new | 1 | 0 |
-| Refresh on entry, evict on entry + `cache-first` | Loading, then the new price | 1 | 0 |
+| `cache-first` (default) | **Old** price | 0 | 0 (old price) |
+| `cache-and-network` | Old price for 0.5 s, then new | 1 | +1 |
+| `network-only` + `nextFetchPolicy: 'cache-first'` | Loading, then new | 1 | +1 |
+| Refresh on entry, per-visit flag | First box loading, the others show the **old** price for 0.5 s | 1 | 0 |
+| Refresh on entry, evict on entry | Loading, then new | 1 | 0 |
+| Keep-alive + `network-only` / `nextFetchPolicy` | **Old** price | 0 | +1 (and it updates the other boxes) |
+| One shared cache + `cache-first` | New price | 0 | 0 |
 
 What this shows:
 
-- **`nextFetchPolicy` resets on remount.** Leaving the page unmounts the components, and
-  coming back creates new queries that start again with `network-only`.
-- **Boxes that mount together share one request.** Apollo deduplicates identical requests
-  that are in flight at the same moment, whatever the fetch policy. Extra requests only
-  happen for readers that mount *later* ("recently viewed").
-- **Keep-alive breaks refresh on entry.** With "Keep shop page mounted when hidden" and
-  `network-only` + `nextFetchPolicy`, coming back makes **0** requests and shows the old
-  price, because the queries never unmounted.
-- **A shared cache needs no strategy at all.** With price changes going through the shop
-  client and `cache-first`, the shop shows the new price with 0 extra requests: the
-  mutation result updates the normalized `Product` in the same cache. That only works for
-  the entities the mutation returns: the USD prices stay old.
-- **Changing variables** (currency select) resets the fetch policy to the initial one in
-  Apollo 3.x, so `network-only` strategies fetch again.
+- **`nextFetchPolicy` only lives as long as the component.** Leaving the page unmounts the
+  components. Coming back creates new queries that start again with `network-only`. The same
+  goes for any component that mounts later on the page: each mount is one request.
+- **Components that mount together share one request**, whatever the fetch policy. Extra
+  requests only come from components that mount later.
+- **Keep-alive breaks refresh on entry.** If the page is only hidden, its queries never
+  restart, so it shows the old price.
+- **Evict on entry gives one request per visit and no old-price flash.**
+- **A shared cache updates for free, but only for what the mutation returns.** The mutation
+  returns the EUR price, so the USD price stays old.
+- **Changing variables resets the fetch policy.** With `network-only` + `nextFetchPolicy`,
+  switching to USD and back to EUR fetches EUR again although it is cached.
+
+The same results were measured earlier with Apollo Client 3.14.
+
+## Limits
+
+- Client behaviour only: it does not measure real backend load or latency.
+- One query and one mutation; real pages have many queries with different shapes.
