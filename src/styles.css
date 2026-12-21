@@ -1,0 +1,73 @@
+body {
+    font-family: system-ui, sans-serif;
+    margin: 0;
+    padding: 16px 24px;
+    color: #1d2d3e;
+}
+h1 {
+    font-size: 20px;
+    margin: 0 0 12px;
+}
+h2 {
+    font-size: 17px;
+}
+header {
+    border-bottom: 1px solid #d9d9d9;
+    padding-bottom: 12px;
+}
+.settings,
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+}
+.hint {
+    background: #eef5fc;
+    padding: 8px 12px;
+    border-radius: 6px;
+}
+nav {
+    display: flex;
+    gap: 8px;
+}
+nav button.active {
+    font-weight: bold;
+    background: #0a6ed1;
+    color: white;
+}
+main {
+    display: grid;
+    grid-template-columns: 1fr 460px;
+    gap: 24px;
+}
+.cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin-top: 12px;
+}
+.card,
+.panel {
+    border: 1px solid #d9d9d9;
+    border-radius: 6px;
+    padding: 8px 12px;
+}
+.panel {
+    margin-top: 16px;
+    font-size: 13px;
+}
+.muted {
+    color: #6a6d70;
+    font-size: 13px;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+td,
+th {
+    text-align: left;
+    padding: 2px 4px;
+    border-bottom: 1px solid #eee;
+}

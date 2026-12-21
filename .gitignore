@@ -1,0 +1,4 @@
+node_modules
+dist
+# Internal context, not for the public sandbox copy
+ABOUT.internal.md
