@@ -1,5 +1,7 @@
 # Apollo fetch policy prototype
 
+**Try it live: https://tayyabshabab.github.io/apollo-fetch-policy-prototype/**
+
 A small React + Apollo Client 4 app that shows when Apollo goes to the network and when it
 serves data from its cache, across micro-frontends that each have their own Apollo cache.
 
@@ -16,6 +18,13 @@ strategies for the shop's `useQuery` calls.
 ## Try it
 
 **Live: https://tayyabshabab.github.io/apollo-fetch-policy-prototype/** (updated on every push to `main`).
+
+The settings are part of the URL, so you can link to one case directly:
+
+- [`cache-first`](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=cache-first): the problem, the shop keeps the old price
+- [Refresh on entry, evict on entry](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=evict-on-entry): one request per visit, no old price
+- [`network-only` + `nextFetchPolicy` with keep-alive](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=network-only-next&keepAlive=1): hiding the page instead of unmounting it breaks refresh on entry
+- [One shared cache](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=cache-first&cache=shared): the old setup, for comparison
 
 ## Run locally
 
