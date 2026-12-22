@@ -13,15 +13,20 @@ The question: after the price changes in the admin app, does the shop show the n
 when you go back to it, and how many requests does that cost? The app compares five
 strategies for the shop's `useQuery` calls.
 
-## Run
+## Try it
+
+**Live: https://tayyabshabab.github.io/apollo-fetch-policy-prototype/** (updated on every push to `main`).
+
+## Run locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Then open the URL Vite prints. Also works as-is in CodeSandbox or StackBlitz (import the
-repository), or as a static site (`npm run build`, then serve `dist/`).
+Then open the URL Vite prints. To build the static site yourself: `npm run build`, then serve
+`dist/`. Online sandboxes that serve their preview through their own service worker
+(StackBlitz, for example) cannot run the fake server.
 
 ## How it works
 
@@ -29,7 +34,8 @@ repository), or as a static site (`npm run build`, then serve `dist/`).
   `POST /graphql` with a 500 ms delay, so every request that gets past the Apollo cache is a
   real HTTP request. You can see it in the DevTools Network tab (filter `graphql`;
   `?client=shop` or `?client=admin` tells the two clients apart). The data lives in browser
-  memory, so every viewer has their own copy and a reload resets it.
+  memory, so every viewer has their own copy and a reload resets it. No Node server is
+  needed, so the app runs as a static site.
 - **Two separate apps.** `src/shop` is the host. `src/admin-mfe` is the micro-frontend: its
   own React root, its own `ApolloProvider` and client, and no imports from the shop. The host
   mounts it into a DOM element with `mount(element)`. With "One shared cache" the host
