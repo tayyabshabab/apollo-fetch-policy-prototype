@@ -6,7 +6,7 @@ import { db, PRODUCT, toPrice } from './db'
  * A fake GraphQL server, run in the browser by Mock Service Worker (MSW).
  * Apollo sends real HTTP requests to POST /graphql; the service worker answers them.
  * So every request that gets past the Apollo cache shows up in the DevTools Network tab,
- * and no Node server is needed (works in CodeSandbox, StackBlitz or any static host).
+ * and no Node server is needed (works on any static host, such as GitHub Pages).
  */
 
 export const NETWORK_DELAY_MS = 500
