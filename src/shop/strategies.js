@@ -51,7 +51,7 @@ useQuery(PRODUCT_QUERY, first
     'evict-on-entry': {
         label: 'Refresh on entry: evict on entry',
         summary:
-            'The page root removes the product from the cache when the page mounts. Every reader uses cache-first, so the first one fetches and the others wait for it.',
+            'The page root removes the product from the cache when the page mounts. Every reader uses cache-first and finds the data missing. Readers with the same query share one request; readers with their own query each send one.',
         evictOnEntry: true,
         options: () => ({ fetchPolicy: 'cache-first' }),
         code: `// Page root, before the children render:

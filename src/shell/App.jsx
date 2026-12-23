@@ -17,14 +17,16 @@ function readUrlSettings() {
         strategy: strategy in STRATEGIES ? strategy : 'cache-first',
         sharedCache: params.get('cache') === 'shared',
         keepAlive: params.get('keepAlive') === '1',
+        ownQueries: params.get('queries') === 'own',
     }
 }
 
-function writeUrlSettings({ strategy, sharedCache, keepAlive }) {
+function writeUrlSettings({ strategy, sharedCache, keepAlive, ownQueries }) {
     const params = new URLSearchParams()
     params.set('strategy', strategy)
     if (sharedCache) params.set('cache', 'shared')
     if (keepAlive) params.set('keepAlive', '1')
+    if (ownQueries) params.set('queries', 'own')
     window.history.replaceState(null, '', `${window.location.pathname}?${params}`)
 }
 
@@ -76,6 +78,10 @@ function HowToTest() {
                     USD.
                 </li>
                 <li>
+                    <strong>Each box has its own query</strong>: Apollo only merges identical queries. How many requests
+                    does a visit cost now?
+                </li>
+                <li>
                     <strong>Currency</strong> USD, then back to EUR: does a cached EUR price get fetched again?
                 </li>
             </ul>
@@ -85,7 +91,7 @@ function HowToTest() {
 
 export default function App() {
     const [settings, setSettings] = useState(readUrlSettings)
-    const { strategy, sharedCache, keepAlive } = settings
+    const { strategy, sharedCache, keepAlive, ownQueries } = settings
     const [page, setPage] = useState('shop')
     const [run, setRun] = useState({ id: 0, resetting: false })
     const [visitStart, setVisitStart] = useState(0)
@@ -97,14 +103,21 @@ export default function App() {
     // Reset in two steps: first unmount everything, then clear caches and remount.
     useEffect(() => {
         if (!run.resetting) return
-        shopClient.cache.reset()
-        adminDebug.client.cache.reset()
-        db.reset()
-        resetDevtools()
-        shopVisited.current = page === 'shop'
-        setVisitStart(0)
-        log('you', 'action', `Fresh run: ${STRATEGIES[strategy].label}${page === 'shop' ? ', Shop page mounted' : ''}`)
-        setRun(r => ({ id: r.id + 1, resetting: false }))
+        let cancelled = false
+        // clearStore (not cache.reset) also drops requests still in flight from the previous run,
+        // so a late response cannot write old data into the fresh cache.
+        Promise.all([shopClient.clearStore(), adminDebug.client.clearStore()]).then(() => {
+            if (cancelled) return
+            db.reset()
+            resetDevtools()
+            shopVisited.current = page === 'shop'
+            setVisitStart(0)
+            log('you', 'action', `Fresh run: ${STRATEGIES[strategy].label}${page === 'shop' ? ', Shop page mounted' : ''}`)
+            setRun(r => ({ id: r.id + 1, resetting: false }))
+        })
+        return () => {
+            cancelled = true
+        }
     }, [run.resetting])
 
     // Logged during the first render, so it comes before the shop's first request.
@@ -204,6 +217,25 @@ export default function App() {
                         </label>
                     </fieldset>
                     <fieldset>
+                        <legend>Queries in the shop boxes</legend>
+                        <label className="block">
+                            <input
+                                type="radio"
+                                checked={!ownQueries}
+                                onChange={() => changeSettings({ ownQueries: false })}
+                            />{' '}
+                            Same query in every box (one shared hook)
+                        </label>
+                        <label className="block">
+                            <input
+                                type="radio"
+                                checked={ownQueries}
+                                onChange={() => changeSettings({ ownQueries: true })}
+                            />{' '}
+                            Each box has its own query (colocated, own fields)
+                        </label>
+                    </fieldset>
+                    <fieldset>
                         <legend>Leaving the Shop page</legend>
                         <label className="block">
                             <input
@@ -242,7 +274,7 @@ export default function App() {
                                 <div className="frame-label">
                                     Shop app (host) · shop Apollo client and cache · strategy: {strategyInfo.label}
                                 </div>
-                                <ShopPage strategy={strategy} visitRequestCount={visitRequestCount} />
+                                <ShopPage strategy={strategy} ownQueries={ownQueries} visitRequestCount={visitRequestCount} />
                             </div>
                         )}
                         {page === 'admin' && (

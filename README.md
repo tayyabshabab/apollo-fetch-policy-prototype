@@ -25,6 +25,7 @@ The settings are part of the URL, so you can link to one case directly:
 - [Refresh on entry, evict on entry](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=evict-on-entry): one request per visit, no old price
 - [`network-only` + `nextFetchPolicy` with keep-alive](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=network-only-next&keepAlive=1): hiding the page instead of unmounting it breaks refresh on entry
 - [One shared cache](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=cache-first&cache=shared): the old setup, for comparison
+- [`network-only` + `nextFetchPolicy`, each box with its own query](https://tayyabshabab.github.io/apollo-fetch-policy-prototype/?strategy=network-only-next&queries=own): the realistic cost, one request per component
 
 ## Run locally
 
@@ -52,8 +53,13 @@ Then open the URL Vite prints. To build the static site yourself: `npm run build
 - **Instrumentation.** `src/devtools` records every request and every read, so each box can
   show where its data came from: the cache, its own request, or a request another box sent
   (Apollo merges identical requests that are in flight at the same time).
-- **Settings in the URL.** For example `?strategy=evict-on-entry&keepAlive=1`, so a link can
-  point at one exact case.
+- **Same query or own queries.** By default every box uses the same query through one shared
+  hook. With "Each box has its own query" every box sends its own query with the fields it
+  needs (`ProductListBox`, `DealsBannerBox`…), the way colocated GraphQL queries usually
+  work. All results land on the same cache entry, but Apollo only merges requests with the
+  same query document and variables.
+- **Settings in the URL.** For example `?strategy=evict-on-entry&keepAlive=1&queries=own`, so a
+  link can point at one exact case.
 
 ## Main scenario
 
@@ -63,6 +69,8 @@ Then open the URL Vite prints. To build the static site yourself: `npm run build
 4. Click **Show "Recently viewed"**, then hide and show it again.
 
 ## Results (Apollo Client 4.3, checked in the browser)
+
+### Same query in every box (best case)
 
 | Strategy | Back on the shop after a price change | Requests on return | Each later mount of "Recently viewed" |
 |---|---|---|---|
@@ -74,13 +82,32 @@ Then open the URL Vite prints. To build the static site yourself: `npm run build
 | Keep-alive + `network-only` / `nextFetchPolicy` | **Old** price | 0 | +1 (and it updates the other boxes) |
 | One shared cache + `cache-first` | New price | 0 | 0 |
 
+### Each box has its own query (realistic)
+
+Three boxes on the page, each with its own query.
+
+| Strategy | First visit | Back on the shop after a price change | Requests on return | Each later mount of "Recently viewed" |
+|---|---|---|---|---|
+| `cache-first` (default) | 3 | **Old** price | 0 | 0 (old price) |
+| `cache-and-network` | 3 | Old price for 0.5 s, then new | 3 | +1 |
+| `network-only` + `nextFetchPolicy: 'cache-first'` | 3 | Loading, then new | 3 | +1 |
+| Refresh on entry, per-visit flag | 3 | First box loading, the others show the **old** price for 0.5 s | 1 | 0 |
+| Refresh on entry, evict on entry | 3 | Loading, then new | 3 | 0 |
+
 What this shows:
 
 - **`nextFetchPolicy` only lives as long as the component.** Leaving the page unmounts the
   components. Coming back creates new queries that start again with `network-only`. The same
   goes for any component that mounts later on the page: each mount is one request.
-- **Components that mount together share one request**, whatever the fetch policy. Extra
-  requests only come from components that mount later.
+- **Components that mount together share one request only if they send the same query.**
+  Apollo merges requests with the same query document and variables while they are in
+  flight. With a separate query per component, every component that goes to the network
+  sends its own request: with `network-only` + `nextFetchPolicy` that is one request per
+  component per mount, here 3 per visit.
+- **The per-visit flag and evict on entry only save requests with a shared query.** With own
+  queries, evict on entry costs one request per component (each finds its data missing). The
+  per-visit flag gets back to 1 only because the other components read the cache, and they
+  show the old price until the first request returns.
 - **Keep-alive breaks refresh on entry.** If the page is only hidden, its queries never
   restart, so it shows the old price.
 - **Evict on entry gives one request per visit and no old-price flash.**
@@ -94,4 +121,4 @@ The same results were measured earlier with Apollo Client 3.14.
 ## Limits
 
 - Client behaviour only: it does not measure real backend load or latency.
-- One query and one mutation; real pages have many queries with different shapes.
+- One product and one mutation; real pages have many queries with different shapes.

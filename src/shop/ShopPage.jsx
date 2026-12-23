@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApolloClient, useQuery } from '@apollo/client/react'
-import { PRODUCT_QUERY } from './apollo'
+import { OWN_QUERIES, PRODUCT_QUERY, operationName, selectedFields } from './apollo'
 import { STRATEGIES } from './strategies'
 import { db, PRODUCT, toPrice } from '../backend/db'
 import { lastFinishedRequest, lastFinishedRequestOf, log, nextMountNumber, requests, since } from '../devtools/store'
@@ -12,8 +12,8 @@ function useServerPrice(currency) {
     return useSyncExternalStore(db.subscribe, () => toPrice(db.getPriceEur(), currency))
 }
 
-// The shared hook every reader uses. The strategy decides the useQuery options.
-function useProduct(strategyKey, currency, context) {
+// The hook every reader uses. The strategy decides the useQuery options, `query` the document.
+function useProduct(strategyKey, query, currency, context) {
     const strategy = STRATEGIES[strategyKey]
     const fetchedThisVisit = useContext(VisitContext)
     const key = `product:${currency}`
@@ -26,7 +26,7 @@ function useProduct(strategyKey, currency, context) {
         return first
     })
 
-    return useQuery(PRODUCT_QUERY, {
+    return useQuery(query, {
         variables: { sku: PRODUCT.sku, currency },
         context,
         ...strategy.options({ isFirstInVisit }),
@@ -38,7 +38,7 @@ function useProduct(strategyKey, currency, context) {
  * the cache, a request it sent itself, or a request another reader sent (merged).
  * Also logs how long it showed an old price.
  */
-function useReaderExplanation({ title, readerId, currency, data, loading, price, serverPrice }) {
+function useReaderExplanation({ title, readerId, operation, currency, data, loading, price, serverPrice }) {
     const [source, setSource] = useState(null)
     const track = useRef({ waiting: false, readPending: true, lastShown: null, staleSince: null, staleValue: null })
 
@@ -60,7 +60,7 @@ function useReaderExplanation({ title, readerId, currency, data, loading, price,
         if (t.waiting) {
             t.waiting = false
             t.readPending = false
-            const request = lastFinishedRequest('Product', { sku: PRODUCT.sku, currency })
+            const request = lastFinishedRequest(operation, { sku: PRODUCT.sku, currency })
             if (request && request.reader === readerId) {
                 setSource({ kind: 'network', text: `network · sent request #${request.id}` })
                 log('shop', 'network', `${title}: got ${shown} from its own request #${request.id}`)
@@ -71,6 +71,10 @@ function useReaderExplanation({ title, readerId, currency, data, loading, price,
                     'merged',
                     `${title}: got ${shown} from request #${request.id}, sent by ${request.readerTitle} (merged, no extra request)`,
                 )
+            } else {
+                // No request for this query: the data arrived in the cache through another component's query.
+                setSource({ kind: 'cache', text: "cache · filled by another component's query" })
+                log('shop', 'cache', `${title}: got ${shown} from the cache, written by another component's query`)
             }
         } else if (t.readPending) {
             t.readPending = false
@@ -109,13 +113,15 @@ function useReaderExplanation({ title, readerId, currency, data, loading, price,
     return source
 }
 
-function ProductBox({ title, strategy, currency, note }) {
+function ProductBox({ title, strategy, ownQueries, currency, note }) {
     const [mount] = useState(() => nextMountNumber(title))
     const readerId = `${title}#${mount}`
-    const { data, loading } = useProduct(strategy, currency, { app: 'shop', reader: readerId, readerTitle: title })
+    const query = ownQueries ? OWN_QUERIES[title] : PRODUCT_QUERY
+    const operation = operationName(query)
+    const { data, loading } = useProduct(strategy, query, currency, { app: 'shop', reader: readerId, readerTitle: title })
     const serverPrice = useServerPrice(currency)
     const price = data?.product.price
-    const source = useReaderExplanation({ title, readerId, currency, data, loading, price, serverPrice })
+    const source = useReaderExplanation({ title, readerId, operation, currency, data, loading, price, serverPrice })
     const sent = useSyncExternalStore(requests.subscribe, () => requests.get().filter(r => r.reader === readerId).length)
 
     const stale = price != null && price !== serverPrice
@@ -136,6 +142,12 @@ function ProductBox({ title, strategy, currency, note }) {
             <dl className="box-facts">
                 <dt>Data from</dt>
                 <dd className={source ? `source-${source.kind}` : ''}>{loading ? 'waiting for the network…' : (source?.text ?? '…')}</dd>
+                <dt>Query</dt>
+                <dd>
+                    <code>{operation}</code> {'{ '}
+                    {selectedFields(query).join(' ')}
+                    {' }'}
+                </dd>
                 <dt>This mount</dt>
                 <dd>
                     mount #{mount} · {sent} request{sent === 1 ? '' : 's'} sent
@@ -145,7 +157,7 @@ function ProductBox({ title, strategy, currency, note }) {
     )
 }
 
-export function ShopPage({ strategy, visitRequestCount }) {
+export function ShopPage({ strategy, ownQueries, visitRequestCount }) {
     const client = useApolloClient()
     const [currency, setCurrency] = useState('EUR')
     const [showRecentlyViewed, setShowRecentlyViewed] = useState(false)
@@ -199,16 +211,20 @@ export function ShopPage({ strategy, visitRequestCount }) {
             </div>
             <p className="muted small">
                 Three boxes read the same price and mount together. "Recently viewed" mounts later, when you click the
-                button.
+                button.{' '}
+                {ownQueries
+                    ? 'Each box sends its own query with the fields it needs.'
+                    : 'All boxes use the same query through one shared hook.'}
             </p>
             <div className="boxes">
-                <ProductBox title="Product list" strategy={strategy} currency={currency} />
-                <ProductBox title="Deals banner" strategy={strategy} currency={currency} />
-                <ProductBox title="Shopping cart" strategy={strategy} currency={currency} />
+                <ProductBox title="Product list" strategy={strategy} ownQueries={ownQueries} currency={currency} />
+                <ProductBox title="Deals banner" strategy={strategy} ownQueries={ownQueries} currency={currency} />
+                <ProductBox title="Shopping cart" strategy={strategy} ownQueries={ownQueries} currency={currency} />
                 {showRecentlyViewed && (
                     <ProductBox
                         title="Recently viewed"
                         strategy={strategy}
+                        ownQueries={ownQueries}
                         currency={currency}
                         note="Mounted later, on demand"
                     />
